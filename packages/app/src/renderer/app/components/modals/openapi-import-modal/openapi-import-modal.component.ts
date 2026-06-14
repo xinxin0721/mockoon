@@ -196,8 +196,7 @@ export class OpenapiImportModalComponent {
           )
         ),
         tap((text) => {
-          this.importForm.get('content').setValue(text);
-          this.taskInProgress.set(false);
+          this.loadSpecContent(text);
         }),
         takeUntilDestroyed()
       )
@@ -224,8 +223,16 @@ export class OpenapiImportModalComponent {
           });
         }),
         tap((text) => {
-          this.importForm.get('content').setValue(text);
+          this.loadSpecContent(text);
+        }),
+        catchError((error) => {
+          this.loggerService.logMessage('error', 'OPENAPI_IMPORT_READ_ERROR', {
+            error
+          });
+
           this.taskInProgress.set(false);
+
+          return EMPTY;
         }),
         takeUntilDestroyed()
       )
@@ -336,9 +343,7 @@ export class OpenapiImportModalComponent {
           return EMPTY;
         }),
         tap((data) => {
-          this.importForm.get('content').setValue(data);
-
-          this.taskInProgress.set(false);
+          this.loadSpecContent(data);
         }),
         catchError((error) => {
           this.loggerService.logMessage('error', 'OPENAPI_IMPORT_READ_ERROR', {
@@ -356,6 +361,17 @@ export class OpenapiImportModalComponent {
   public onFileSelected(event: Event) {
     const file = (event.target as HTMLInputElement).files[0];
     this.importForm.get('file').setValue(file);
+  }
+
+  /**
+   * Shared finalizer for all spec-loading paths (URL, browser FileReader,
+   * desktop readFile). Writes the loaded text into the `content` form control
+   * and resets the `taskInProgress` signal so the UI can re-enable the
+   * submit button and hide the spinner.
+   */
+  private loadSpecContent(text: string) {
+    this.importForm.get('content').setValue(text);
+    this.taskInProgress.set(false);
   }
 
   private reimport(environmentUuid?: string) {
