@@ -10,6 +10,9 @@ const initialSpecPath = resolve(
 const reimportSpecPath = resolve(
   './test/data/res/reimport-openapi/reimport.yaml'
 );
+const invalidSpecPath = resolve(
+  './test/data/res/reimport-openapi/invalid.yaml'
+);
 
 const importInitialEnvironment = async () => {
   await environments.localAddFromOpenApi();
@@ -158,6 +161,58 @@ describe('Swagger/OpenAPI reimport', () => {
       )
     ).toEqual(true);
 
+    await assertGetRouteHasResponseCodes(['200', '404']);
+    await environments.close(1);
+  });
+
+  it('should clear reimport plan when spec becomes invalid and rebuild on new valid spec', async () => {
+    await importInitialEnvironment();
+    await routes.assertCount(1);
+
+    // Open reimport modal and load valid spec → preview ready
+    await openReimportPreview();
+
+    const { routeCheckbox, responseCheckbox } =
+      await getRouteAndResponseCheckboxes();
+    expect(await routeCheckbox.isSelected()).toEqual(true);
+    expect(await responseCheckbox.isSelected()).toEqual(true);
+
+    // Load invalid spec → preview enters error state, checkboxes disappear
+    await dialogs.open(invalidSpecPath);
+    await environments.browseOpenApi();
+    await browser.pause(1000);
+
+    const errorText = await $('.modal-content fieldset').getText();
+    expect(errorText).not.toContain('new route(s) will be added');
+    expect(
+      await $(
+        "//fieldset//input[@type='checkbox']"
+      ).isExisting()
+    ).toEqual(false);
+
+    // Reimport button should be disabled in error state
+    const importBtn = await $('#importOpenApi');
+    expect(await importBtn.getAttribute('disabled')).toEqual('true');
+
+    // Load valid spec again → preview rebuilt from scratch, checkboxes reappear
+    await dialogs.open(reimportSpecPath);
+    await environments.browseOpenApi();
+    await browser.pause(1000);
+
+    const previewText = await $('.modal-content fieldset').getText();
+    expect(previewText).toContain('1 new route(s) will be added');
+    expect(previewText).toContain('1 new response(s) detected');
+
+    const { routeCheckbox: routeCheckbox2, responseCheckbox: responseCheckbox2 } =
+      await getRouteAndResponseCheckboxes();
+    expect(await routeCheckbox2.isSelected()).toEqual(true);
+    expect(await responseCheckbox2.isSelected()).toEqual(true);
+
+    // Submit reimport – should only add new content from the fresh plan
+    await environments.importOpenApi();
+    await utils.waitForAutosave();
+
+    await routes.assertCount(2);
     await assertGetRouteHasResponseCodes(['200', '404']);
     await environments.close(1);
   });

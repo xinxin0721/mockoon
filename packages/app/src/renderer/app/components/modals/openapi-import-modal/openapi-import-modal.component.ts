@@ -101,6 +101,8 @@ export class OpenapiImportModalComponent {
           !modalPayload?.environmentUuid ||
           !content?.trim()
         ) {
+          this.clearReimportState();
+
           return of<OpenApiReimportPreviewState>({ status: 'idle' });
         }
 
@@ -137,6 +139,8 @@ export class OpenapiImportModalComponent {
             }),
             startWith({ status: 'loading' } as OpenApiReimportPreviewState),
             catchError((error) => {
+              this.clearReimportState();
+
               return of<OpenApiReimportPreviewState>({
                 status: 'error',
                 error: error?.message || 'Unable to build preview'
@@ -382,6 +386,21 @@ export class OpenapiImportModalComponent {
 
   private isReimport(modalPayload: OpenApiImportModalPayload | null) {
     return (modalPayload?.mode ?? 'import') === 'reimport';
+  }
+
+  /**
+   * Clear the stored reimport plan and checkbox selections.
+   *
+   * Called when the preview enters `idle` or `error` state so that a stale
+   * plan from a previous valid spec is never reused.
+   */
+  private clearReimportState() {
+    this.store.update(
+      updateOpenApiImportAction({
+        reimportPlan: null
+      })
+    );
+    this.choiceForm().value.set({});
   }
 
   public close() {
