@@ -39,10 +39,11 @@ export class CurlCommandBuilder {
   public withMethod(method: string): this {
     const normalizedMethod = method.toLowerCase();
     if (normalizedMethod === 'head') {
+      // HEAD only emits --head; adding --request HEAD would be redundant
       this.commandParts.push('--head');
+    } else {
+      this.commandParts.push('--request', method.toUpperCase());
     }
-
-    this.commandParts.push('--request', method.toUpperCase());
 
     return this;
   }

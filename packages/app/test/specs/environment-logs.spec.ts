@@ -575,4 +575,59 @@ describe('Environment logs', () => {
       );
     });
   });
+
+  describe('Copy log as cURL with HEAD method', () => {
+    const headCall: HttpCall = {
+      description: 'Call HEAD /prefix/endpoint/1',
+      path: '/prefix/endpoint/1',
+      method: 'HEAD',
+      testedResponse: {
+        status: 200,
+        statusMessage: 'OK'
+      }
+    };
+
+    const headCallWithGzip: HttpCall = {
+      description:
+        'Call HEAD /prefix/endpoint/1 with accept-encoding gzip',
+      path: '/prefix/endpoint/1',
+      method: 'HEAD',
+      headers: { 'accept-encoding': 'gzip, deflate' },
+      testedResponse: {
+        status: 200,
+        statusMessage: 'OK'
+      }
+    };
+
+    it('should reload and start the first environment', async () => {
+      await browser.reloadSession();
+      await environments.start();
+    });
+
+    it('should copy HEAD log as cURL with --head only (no --request HEAD)', async () => {
+      await http.assertCall(headCall);
+      await navigation.switchView('ENV_LOGS');
+      await environmentsLogs.select(1);
+      await environmentsLogs.clickCopyAsCurlButton(1);
+      await utils.closeTooltip();
+      const clipboardContent = await clipboard.read();
+      expect(clipboardContent).toEqual(
+        'curl --location --head "http://localhost:3000/prefix/endpoint/1" --header "connection: keep-alive" --header "host: localhost:3000"'
+      );
+      expect(clipboardContent).not.toContain('--request HEAD');
+    });
+
+    it('should copy HEAD log as cURL with --head and --compressed, without accept-encoding header', async () => {
+      await http.assertCall(headCallWithGzip);
+      await environmentsLogs.select(1);
+      await environmentsLogs.clickCopyAsCurlButton(1);
+      await utils.closeTooltip();
+      const clipboardContent = await clipboard.read();
+      expect(clipboardContent).toEqual(
+        'curl --location --compressed --head "http://localhost:3000/prefix/endpoint/1" --header "connection: keep-alive" --header "host: localhost:3000"'
+      );
+      expect(clipboardContent).not.toContain('--request HEAD');
+      expect(clipboardContent).not.toContain('accept-encoding');
+    });
+  });
 });

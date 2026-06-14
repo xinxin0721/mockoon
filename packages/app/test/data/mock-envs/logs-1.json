@@ -87,6 +87,39 @@
       "streamingInterval": 0
     },
     {
+      "uuid": "c1a2b3c4-0001-4000-8000-000000000001",
+      "method": "head",
+      "endpoint": "endpoint/:param1",
+      "documentation": "HEAD test endpoint",
+      "responses": [
+        {
+          "uuid": "c1a2b3c4-0002-4000-8000-000000000001",
+          "body": "",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            { "key": "Content-Type", "value": "text/plain" }
+          ],
+          "filePath": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "databucketID": "",
+          "bodyType": "INLINE",
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "type": "http",
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
       "uuid": "08f2985c-26d7-477d-bd71-f4c47e203e14",
       "method": "get",
       "endpoint": "file",
@@ -139,6 +172,7 @@
   "folders": [],
   "rootChildren": [
     { "type": "route", "uuid": "b5d03082-1a6d-4b16-9cf7-52181be9e753" },
+    { "type": "route", "uuid": "c1a2b3c4-0001-4000-8000-000000000001" },
     { "type": "route", "uuid": "08f2985c-26d7-477d-bd71-f4c47e203e14" }
   ],
   "callbacks": []
