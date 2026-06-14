@@ -26,4 +26,14 @@ describe('Command Palette', () => {
     await settings.assertVisible();
     await modals.close();
   });
+
+  it('should filter out recent commands whose target command no longer exists', async () => {
+    await commandPalette.open();
+    const ghost = await $(
+      '.command-palette-modal #NONEXISTENT_CMD-recent'
+    );
+    await expect(ghost).not.toBeExisting();
+    await commandPalette.search('Zoom');
+    await commandPalette.countCommands(3);
+  });
 });

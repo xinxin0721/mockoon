@@ -1,6 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { Plans } from '@mockoon/cloud';
-import { Route, RouteType } from '@mockoon/commons';
+import {
+  Callback,
+  DataBucket,
+  Environment,
+  Route,
+  RouteType
+} from '@mockoon/commons';
 import { Observable, from, map } from 'rxjs';
 import { CharCode } from 'src/renderer/app/enums/charcode.enum';
 import { buildFullPath } from 'src/renderer/app/libs/utils.lib';
@@ -14,8 +20,31 @@ import { SettingsService } from 'src/renderer/app/services/settings.service';
 import { TourService } from 'src/renderer/app/services/tour.service';
 import { UIService } from 'src/renderer/app/services/ui.service';
 import { clearLogsAction } from 'src/renderer/app/stores/actions';
+import { EnvironmentDescriptor } from 'src/shared/models/settings.model';
 import { Store } from 'src/renderer/app/stores/store';
 import { Config } from 'src/renderer/config';
+
+interface CommandBuilderContext {
+  hasAtLeastOneEnvironment: boolean;
+  hasMoreThanOneEnvironment: boolean;
+  hasActiveEnvironment: boolean;
+  isActiveEnvironmentEditable: boolean;
+  activeEnvironmentIsLocal: boolean;
+  hasActiveRoute: boolean;
+  activeEnvironment: Environment | undefined;
+  activeEnvironmentUuid: string | undefined;
+  activeRoute: Route | undefined;
+  activeRouteUuid: string | undefined;
+  activeDatabucket: DataBucket | undefined;
+  hasActiveDatabucket: boolean;
+  activeDatabucketUuid: string | undefined;
+  activeCallback: Callback | undefined;
+  hasActiveCallback: boolean;
+  activeCallbackUuid: string | undefined;
+  environmentDescriptors: EnvironmentDescriptor[];
+  isUserConnectedAndPaid: boolean;
+  isSyncConnected: boolean;
+}
 
 @Injectable({ providedIn: 'root' })
 export class CommandPaletteService {
@@ -326,34 +355,39 @@ export class CommandPaletteService {
       .map((command) => ({ ...command, recent: true }));
   }
 
-  /**
-   * Generate commands based on the current state of the store
-   *
-   * @returns
-   */
-  private generateCommands(): Commands {
-    const hasAtLeastOneEnvironment = this.store.get('environments').length > 0;
-    const hasMoreThanOneEnvironment = this.store.get('environments').length > 1;
-    const hasActiveEnvironment = !!this.store.getActiveEnvironment();
-    const isActiveEnvironmentEditable =
-      hasActiveEnvironment && this.store.getIsActiveEnvironmentEditable();
-    const activeEnvironmentIsLocal = this.store.getIsActiveEnvLocal();
-    const hasActiveRoute = !!this.store.getActiveRoute();
+  private buildCommandContext(): CommandBuilderContext {
     const activeEnvironment = this.store.getActiveEnvironment();
-    const activeEnvironmentUuid = activeEnvironment?.uuid;
+    const hasActiveEnvironment = !!activeEnvironment;
     const activeRoute = this.store.getActiveRoute();
-    const activeRouteUuid = activeRoute?.uuid;
     const activeDatabucket = this.store.getActiveDatabucket();
-    const hasActiveDatabucket = !!activeDatabucket;
-    const activeDatabucketUuid = activeDatabucket?.uuid;
     const activeCallback = this.store.getActiveCallback();
-    const hasActiveCallback = !!activeCallback;
-    const activeCallbackUuid = activeCallback?.uuid;
-    const environmentDescriptors = this.store.get('settings').environments;
-    const isUserConnectedAndPaid = this.store.get('user')?.plan !== Plans.FREE;
-    const isSyncConnected = this.store.get('sync')?.status;
 
-    const commonCommands: Commands = [
+    return {
+      hasAtLeastOneEnvironment: this.store.get('environments').length > 0,
+      hasMoreThanOneEnvironment: this.store.get('environments').length > 1,
+      hasActiveEnvironment,
+      isActiveEnvironmentEditable:
+        hasActiveEnvironment && this.store.getIsActiveEnvironmentEditable(),
+      activeEnvironmentIsLocal: this.store.getIsActiveEnvLocal(),
+      hasActiveRoute: !!activeRoute,
+      activeEnvironment,
+      activeEnvironmentUuid: activeEnvironment?.uuid,
+      activeRoute,
+      activeRouteUuid: activeRoute?.uuid,
+      activeDatabucket,
+      hasActiveDatabucket: !!activeDatabucket,
+      activeDatabucketUuid: activeDatabucket?.uuid,
+      activeCallback,
+      hasActiveCallback: !!activeCallback,
+      activeCallbackUuid: activeCallback?.uuid,
+      environmentDescriptors: this.store.get('settings').environments,
+      isUserConnectedAndPaid: this.store.get('user')?.plan !== Plans.FREE,
+      isSyncConnected: this.store.get('sync')?.status
+    };
+  }
+
+  private buildCommonCommands(ctx: CommandBuilderContext): Commands {
+    return [
       {
         id: 'NEW_CLOUD_ENVIRONMENT',
         label: 'Create a New Cloud Environment',
@@ -361,7 +395,7 @@ export class CommandPaletteService {
           this.environmentsService.addCloudEnvironment(null, true).subscribe();
         },
         score: 1,
-        enabled: isUserConnectedAndPaid && isSyncConnected
+        enabled: ctx.isUserConnectedAndPaid && ctx.isSyncConnected
       },
       {
         id: 'VIEW_SELECT_PREVIOUS_ENVIRONMENT',
@@ -371,7 +405,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveEnvironment('previous');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasMoreThanOneEnvironment
+        enabled: ctx.hasActiveEnvironment && ctx.hasMoreThanOneEnvironment
       },
       {
         id: 'VIEW_SELECT_NEXT_ENVIRONMENT',
@@ -381,7 +415,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveEnvironment('next');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasMoreThanOneEnvironment
+        enabled: ctx.hasActiveEnvironment && ctx.hasMoreThanOneEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_ROUTES',
@@ -390,7 +424,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_ROUTES');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_DATA_BUCKETS',
@@ -399,7 +433,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_DATABUCKETS');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_HEADERS',
@@ -408,7 +442,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_HEADERS');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_CALLBACKS',
@@ -417,7 +451,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_CALLBACKS');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_LOGS',
@@ -426,7 +460,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_LOGS');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_PROXY',
@@ -435,7 +469,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_PROXY');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ENVIRONMENT_SETTINGS',
@@ -444,7 +478,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveView('ENV_SETTINGS');
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'VIEW_NAVIGATE_ROUTE_RESPONSE_BODY',
@@ -454,7 +488,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveTab('RESPONSE');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasActiveRoute
+        enabled: ctx.hasActiveEnvironment && ctx.hasActiveRoute
       },
       {
         id: 'VIEW_NAVIGATE_ROUTE_RESPONSE_DATA',
@@ -464,7 +498,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveTab('RESPONSE');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasActiveRoute
+        enabled: ctx.hasActiveEnvironment && ctx.hasActiveRoute
       },
       {
         id: 'VIEW_NAVIGATE_ROUTE_RESPONSE_HEADERS',
@@ -474,7 +508,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveTab('HEADERS');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasActiveRoute
+        enabled: ctx.hasActiveEnvironment && ctx.hasActiveRoute
       },
       {
         id: 'VIEW_NAVIGATE_ROUTE_RESPONSE_RULES',
@@ -484,7 +518,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveTab('RULES');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasActiveRoute
+        enabled: ctx.hasActiveEnvironment && ctx.hasActiveRoute
       },
       {
         id: 'VIEW_NAVIGATE_ROUTE_RESPONSE_SETTINGS',
@@ -494,7 +528,7 @@ export class CommandPaletteService {
           this.environmentsService.setActiveTab('SETTINGS');
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasActiveRoute
+        enabled: ctx.hasActiveEnvironment && ctx.hasActiveRoute
       },
       {
         id: 'OPEN_SETTINGS',
@@ -514,19 +548,21 @@ export class CommandPaletteService {
           this.environmentsService.addDatabucket();
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'DUPLICATE_DATA_BUCKET',
         label: 'Duplicate Current Data Bucket',
         action: () => {
-          this.environmentsService.duplicateDatabucket(activeDatabucketUuid);
+          this.environmentsService.duplicateDatabucket(
+            ctx.activeDatabucketUuid
+          );
         },
         score: 1,
         enabled:
-          hasActiveEnvironment &&
-          hasActiveDatabucket &&
-          isActiveEnvironmentEditable
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveDatabucket &&
+          ctx.isActiveEnvironmentEditable
       },
       {
         id: 'DUPLICATE_DATA_BUCKET_TO_ENVIRONMENT',
@@ -534,23 +570,26 @@ export class CommandPaletteService {
         action: () => {
           this.environmentsService.startEntityDuplicationToAnotherEnvironment(
             'databucket',
-            [activeDatabucketUuid]
+            [ctx.activeDatabucketUuid]
           );
         },
         score: 1,
         enabled:
-          hasActiveEnvironment &&
-          hasActiveDatabucket &&
-          hasMoreThanOneEnvironment
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveDatabucket &&
+          ctx.hasMoreThanOneEnvironment
       },
       {
         id: 'COPY_DATA_BUCKET_ID_CLIPBOARD',
         label: 'Copy Current Data Bucket Id to Clipboard',
         action: () => {
-          this.mainApiService.send('APP_WRITE_CLIPBOARD', activeDatabucket.id);
+          this.mainApiService.send(
+            'APP_WRITE_CLIPBOARD',
+            ctx.activeDatabucket.id
+          );
         },
         score: 1,
-        enabled: hasActiveEnvironment && hasActiveDatabucket
+        enabled: ctx.hasActiveEnvironment && ctx.hasActiveDatabucket
       },
       {
         id: 'CREATE_CALLBACK',
@@ -560,19 +599,19 @@ export class CommandPaletteService {
           this.environmentsService.addCallback();
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'DUPLICATE_CALLBACK',
         label: 'Duplicate Current Callback',
         action: () => {
-          this.environmentsService.duplicateCallback(activeCallbackUuid);
+          this.environmentsService.duplicateCallback(ctx.activeCallbackUuid);
         },
         score: 1,
         enabled:
-          hasActiveEnvironment &&
-          hasActiveCallback &&
-          isActiveEnvironmentEditable
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveCallback &&
+          ctx.isActiveEnvironmentEditable
       },
       {
         id: 'DUPLICATE_CALLBACK_TO_ENVIRONMENT',
@@ -580,12 +619,14 @@ export class CommandPaletteService {
         action: () => {
           this.environmentsService.startEntityDuplicationToAnotherEnvironment(
             'callback',
-            [activeCallbackUuid]
+            [ctx.activeCallbackUuid]
           );
         },
         score: 1,
         enabled:
-          hasActiveEnvironment && hasActiveCallback && hasMoreThanOneEnvironment
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveCallback &&
+          ctx.hasMoreThanOneEnvironment
       },
       {
         id: 'CREATE_HTTP_ROUTE',
@@ -596,7 +637,7 @@ export class CommandPaletteService {
           this.environmentsService.addHTTPRoute('root');
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'CREATE_CRUD_ROUTE',
@@ -606,7 +647,7 @@ export class CommandPaletteService {
           this.environmentsService.addCRUDRoute('root');
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'CREATE_FOLDER',
@@ -616,7 +657,7 @@ export class CommandPaletteService {
           this.environmentsService.addFolder('root');
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'OPEN_TEMPLATES',
@@ -625,31 +666,33 @@ export class CommandPaletteService {
           this.uiService.openModal('templates');
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'ENVIRONMENT_TOGGLE_RECORDING',
         label: 'Toggle Recording for Current Environment',
         action: () => {
-          if (this.environmentsService.isRecording(activeEnvironmentUuid)) {
-            this.environmentsService.stopRecording(activeEnvironmentUuid);
+          if (
+            this.environmentsService.isRecording(ctx.activeEnvironmentUuid)
+          ) {
+            this.environmentsService.stopRecording(ctx.activeEnvironmentUuid);
 
             return;
           }
 
-          this.environmentsService.startRecording(activeEnvironmentUuid);
+          this.environmentsService.startRecording(ctx.activeEnvironmentUuid);
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'ENVIRONMENT_CLEAR_LOGS',
         label: 'Clear Logs for Current Environment',
         action: () => {
-          this.store.update(clearLogsAction(activeEnvironmentUuid));
+          this.store.update(clearLogsAction(ctx.activeEnvironmentUuid));
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'COPY_ROUTE_FULL_PATH',
@@ -657,11 +700,11 @@ export class CommandPaletteService {
         action: () => {
           this.mainApiService.send(
             'APP_WRITE_CLIPBOARD',
-            buildFullPath(activeEnvironment, activeRoute)
+            buildFullPath(ctx.activeEnvironment, ctx.activeRoute)
           );
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'DUPLICATE_ROUTE_TO_ENVIRONMENT',
@@ -669,12 +712,14 @@ export class CommandPaletteService {
         action: () => {
           this.environmentsService.startEntityDuplicationToAnotherEnvironment(
             'route',
-            [activeRouteUuid]
+            [ctx.activeRouteUuid]
           );
         },
         score: 1,
         enabled:
-          hasActiveEnvironment && hasActiveRoute && hasMoreThanOneEnvironment
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveRoute &&
+          ctx.hasMoreThanOneEnvironment
       },
       {
         id: 'CREATE_ROUTE_RESPONSE',
@@ -684,7 +729,9 @@ export class CommandPaletteService {
         },
         score: 1,
         enabled:
-          hasActiveEnvironment && hasActiveRoute && isActiveEnvironmentEditable
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveRoute &&
+          ctx.isActiveEnvironmentEditable
       },
       {
         id: 'ADD_ROUTE_HEADER',
@@ -696,7 +743,9 @@ export class CommandPaletteService {
         },
         score: 1,
         enabled:
-          hasActiveEnvironment && hasActiveRoute && isActiveEnvironmentEditable
+          ctx.hasActiveEnvironment &&
+          ctx.hasActiveRoute &&
+          ctx.isActiveEnvironmentEditable
       },
       {
         id: 'ADD_ENVIRONMENT_HEADER',
@@ -706,7 +755,7 @@ export class CommandPaletteService {
           this.environmentsService.addEnvironmentHeader();
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'ENVIRONMENT_TOGGLE_PROXY',
@@ -714,13 +763,13 @@ export class CommandPaletteService {
         action: () => {
           this.environmentsService.updateActiveEnvironment(
             {
-              proxyMode: !activeEnvironment.proxyMode
+              proxyMode: !ctx.activeEnvironment.proxyMode
             },
             true
           );
         },
         score: 1,
-        enabled: hasActiveEnvironment && isActiveEnvironmentEditable
+        enabled: ctx.hasActiveEnvironment && ctx.isActiveEnvironmentEditable
       },
       {
         id: 'OPEN_CHANGELOG',
@@ -738,7 +787,7 @@ export class CommandPaletteService {
           this.tourService.start();
         },
         score: 1,
-        enabled: hasAtLeastOneEnvironment
+        enabled: ctx.hasAtLeastOneEnvironment
       },
       {
         id: 'IMPORT_CLOUD_OPENAPI',
@@ -750,7 +799,7 @@ export class CommandPaletteService {
           });
         },
         score: 1,
-        enabled: isSyncConnected
+        enabled: ctx.isSyncConnected
       },
       {
         id: 'EXPORT_ENVIRONMENT_OPENAPI_JSON',
@@ -776,21 +825,21 @@ export class CommandPaletteService {
           "Copy Current Environment Configuration to Clipboard (Mockoon's JSON format)",
         action: () => {
           this.environmentsService.copyEnvironmentToClipboard(
-            activeEnvironmentUuid
+            ctx.activeEnvironmentUuid
           );
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'COPY_ROUTE_CLIPBOARD',
         label:
           "Copy Current Route Configuration to Clipboard (Mockoon's JSON format)",
         action: () => {
-          this.environmentsService.copyRouteToClipboard(activeRouteUuid);
+          this.environmentsService.copyRouteToClipboard(ctx.activeRouteUuid);
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       },
       {
         id: 'EXPORT_ENVIRONMENT',
@@ -798,18 +847,18 @@ export class CommandPaletteService {
           "Export Current Environment Configuration (Mockoon's JSON format)",
         action: () => {
           this.environmentsService
-            .exportEnvironment(activeEnvironmentUuid)
+            .exportEnvironment(ctx.activeEnvironmentUuid)
             .subscribe();
         },
         score: 1,
-        enabled: hasActiveEnvironment
+        enabled: ctx.hasActiveEnvironment
       }
     ];
+  }
 
-    // desktop only commands (zoom, local env management, etc.)
+  private buildPlatformCommands(ctx: CommandBuilderContext): Commands {
     if (!Config.isWeb) {
-      commonCommands.push(
-        // zoom cannot be controlled in the browser
+      return [
         {
           id: 'VIEW_ZOOM_IN',
           label: 'Zoom in',
@@ -820,7 +869,6 @@ export class CommandPaletteService {
           score: 1,
           enabled: true
         },
-        // zoom cannot be controlled in the browser
         {
           id: 'VIEW_ZOOM_OUT',
           label: 'Zoom out',
@@ -831,7 +879,6 @@ export class CommandPaletteService {
           score: 1,
           enabled: true
         },
-        // zoom cannot be controlled in the browser
         {
           id: 'VIEW_ZOOM_RESET',
           label: 'Reset zoom',
@@ -850,7 +897,7 @@ export class CommandPaletteService {
             this.environmentsService.toggleEnvironment();
           },
           score: 1,
-          enabled: hasActiveEnvironment
+          enabled: ctx.hasActiveEnvironment
         },
         {
           id: 'RUN_START_ENVIRONMENT_ALL',
@@ -860,7 +907,7 @@ export class CommandPaletteService {
             this.environmentsService.toggleAllEnvironments();
           },
           score: 1,
-          enabled: hasAtLeastOneEnvironment
+          enabled: ctx.hasAtLeastOneEnvironment
         },
         {
           id: 'OPEN_APP_DATA_FOLDER',
@@ -922,7 +969,7 @@ export class CommandPaletteService {
             this.environmentsService.duplicateEnvironment().subscribe();
           },
           score: 1,
-          enabled: hasActiveEnvironment
+          enabled: ctx.hasActiveEnvironment
         },
         {
           id: 'CLOSE_ENVIRONMENT',
@@ -933,10 +980,10 @@ export class CommandPaletteService {
           },
           score: 1,
           enabled:
-            hasActiveEnvironment &&
-            environmentDescriptors.find(
+            ctx.hasActiveEnvironment &&
+            ctx.environmentDescriptors.find(
               (descriptor) =>
-                descriptor.uuid === activeEnvironment.uuid &&
+                descriptor.uuid === ctx.activeEnvironment.uuid &&
                 descriptor.cloud === false
             ) !== undefined
         },
@@ -945,21 +992,20 @@ export class CommandPaletteService {
           label: 'Show Current Environment Data File in Explorer/Finder',
           action: () => {
             this.environmentsService.showEnvironmentFileInFolder(
-              activeEnvironmentUuid
+              ctx.activeEnvironmentUuid
             );
           },
           score: 1,
-          enabled: hasActiveEnvironment
+          enabled: ctx.hasActiveEnvironment
         },
-        // toggling disabled in the web app as it is a local setting
         {
           id: 'TOGGLE_ROUTE',
           label: 'Toggle Current Route (Enable/Disable)',
           action: () => {
-            this.environmentsService.toggleRoute(activeRouteUuid);
+            this.environmentsService.toggleRoute(ctx.activeRouteUuid);
           },
           score: 1,
-          enabled: hasActiveEnvironment && hasActiveRoute
+          enabled: ctx.hasActiveEnvironment && ctx.hasActiveRoute
         },
         {
           id: 'IMPORT_LOCAL_OPENAPI',
@@ -983,11 +1029,15 @@ export class CommandPaletteService {
           },
           score: 1,
           enabled:
-            hasActiveEnvironment && activeEnvironmentIsLocal && isSyncConnected
+            ctx.hasActiveEnvironment &&
+            ctx.activeEnvironmentIsLocal &&
+            ctx.isSyncConnected
         }
-      );
-    } else {
-      commonCommands.push({
+      ];
+    }
+
+    return [
+      {
         id: 'NEW_CLOUD_ENVIRONMENT_CLIPBOARD',
         label:
           "Create a New Cloud Environment From Clipboard (Mockoon's JSON format)",
@@ -997,23 +1047,27 @@ export class CommandPaletteService {
             .subscribe();
         },
         score: 1,
-        enabled: isSyncConnected
-      });
-    }
+        enabled: ctx.isSyncConnected
+      }
+    ];
+  }
 
-    const selectEnvironmentCommands: Commands = this.store
-      .get('environments')
-      .map((environment) => ({
-        id: `SELECT_ENVIRONMENT_${environment.uuid}`,
-        label: `Select Environment ${environment.name}`,
-        action: () => {
-          this.environmentsService.setActiveEnvironment(environment.uuid);
-        },
-        score: 1,
-        enabled: hasActiveEnvironment
-      }));
+  private buildSelectEnvironmentCommands(
+    ctx: CommandBuilderContext
+  ): Commands {
+    return this.store.get('environments').map((environment) => ({
+      id: `SELECT_ENVIRONMENT_${environment.uuid}`,
+      label: `Select Environment ${environment.name}`,
+      action: () => {
+        this.environmentsService.setActiveEnvironment(environment.uuid);
+      },
+      score: 1,
+      enabled: ctx.hasActiveEnvironment
+    }));
+  }
 
-    const selectRouteCommands: Commands =
+  private buildSelectRouteCommands(ctx: CommandBuilderContext): Commands {
+    return (
       this.store
         .get('environments')
         ?.reduce<(Route & { environmentUuid: string })[]>(
@@ -1045,10 +1099,15 @@ export class CommandPaletteService {
             this.environmentsService.setActiveRoute(route.uuid);
           },
           score: 1,
-          enabled: hasActiveEnvironment
-        })) || [];
+          enabled: ctx.hasActiveEnvironment
+        })) || []
+    );
+  }
 
-    const selectDatabucketCommands: Commands =
+  private buildSelectDatabucketCommands(
+    ctx: CommandBuilderContext
+  ): Commands {
+    return (
       this.store.getActiveEnvironment()?.data.map((databucket) => ({
         id: `SELECT_DATA_BUCKET_${databucket.uuid}`,
         label: `Select Data Bucket ${databucket.name} (Id: ${databucket.id})`,
@@ -1057,14 +1116,20 @@ export class CommandPaletteService {
           this.environmentsService.setActiveDatabucket(databucket.uuid);
         },
         score: 1,
-        enabled: hasActiveEnvironment
-      })) || [];
+        enabled: ctx.hasActiveEnvironment
+      })) || []
+    );
+  }
+
+  private generateCommands(): Commands {
+    const ctx = this.buildCommandContext();
 
     return [
-      ...commonCommands,
-      ...selectEnvironmentCommands,
-      ...selectRouteCommands,
-      ...selectDatabucketCommands
+      ...this.buildCommonCommands(ctx),
+      ...this.buildPlatformCommands(ctx),
+      ...this.buildSelectEnvironmentCommands(ctx),
+      ...this.buildSelectRouteCommands(ctx),
+      ...this.buildSelectDatabucketCommands(ctx)
     ].sort((commandA, commandB) => {
       if (commandA.label > commandB.label) {
         return 1;

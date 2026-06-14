@@ -21,5 +21,6 @@
     "cloud": false
   },
   "envVarsPrefix": "MOCKOON_",
-  "activeEnvironmentUuid": null
+  "activeEnvironmentUuid": null,
+  "commandPaletteRecentCommands": ["NONEXISTENT_CMD"]
 }
