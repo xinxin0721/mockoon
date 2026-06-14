@@ -25,6 +25,7 @@
     "test:win": "wdio run ./test/wdio-win.conf.ts",
     "test:mac": "wdio run ./test/wdio-mac.conf.ts",
     "test:linux": "wdio run ./test/wdio-linux.conf.ts",
+    "test:unit": "glob-bin -c \"node --import tsx --test\" \"./test/unit/**/*.test.ts\"",
     "clean-dist": "rm -rf ./dist",
     "clean-packages": "rm -rf ./packages",
     "build:watch:main": "webpack --config ./src/main/webpack.config.js --mode development --watch",

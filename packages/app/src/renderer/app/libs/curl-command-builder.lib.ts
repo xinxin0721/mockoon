@@ -40,9 +40,9 @@ export class CurlCommandBuilder {
     const normalizedMethod = method.toLowerCase();
     if (normalizedMethod === 'head') {
       this.commandParts.push('--head');
+    } else {
+      this.commandParts.push('--request', method.toUpperCase());
     }
-
-    this.commandParts.push('--request', method.toUpperCase());
 
     return this;
   }
