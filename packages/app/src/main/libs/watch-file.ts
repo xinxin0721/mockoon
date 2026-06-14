@@ -88,8 +88,9 @@ export const unwatchEnvironmentFile = async (UUID: string) => {
       environmentUUID: UUID
     });
 
-    await watchers[existingWatcherIndex].watcher.close();
+    const watcherToClose = watchers[existingWatcherIndex];
     watchers.splice(existingWatcherIndex, 1);
+    await watcherToClose.watcher.close();
   }
 };
 

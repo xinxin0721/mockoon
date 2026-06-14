@@ -12,6 +12,7 @@ import utils from '../libs/utils';
 
 describe('Environment external reload', () => {
   const newUUID = generateUUID();
+  const secondNewUUID = generateUUID();
 
   it('should enable automated file watching and assert that file watching is disabled by default', async () => {
     // wait a bit for app to load, apparently cannot open the modal too soon
@@ -49,6 +50,31 @@ describe('Environment external reload', () => {
       './tmp/storage/settings.json',
       ['environments.0.uuid'],
       [newUUID]
+    );
+  });
+
+  it('should reload after a second external edit with another UUID change', async () => {
+    await utils.waitForAutosave();
+    await utils.waitForFileWatcher();
+    await file.editEnvironment('./tmp/storage/ui-1.json', {
+      name: 'env 1 (change1-bis)',
+      port: 5005,
+      uuid: secondNewUUID
+    });
+    await browser.pause(2000);
+    await environments.assertMenuEntryText(
+      1,
+      'env 1 (change1-bis)',
+      'localhost:5005'
+    );
+  });
+
+  it('should assert the settings reflect the latest UUID after second change', async () => {
+    await utils.waitForAutosave();
+    await file.verifyObjectPropertyInFile(
+      './tmp/storage/settings.json',
+      ['environments.0.uuid'],
+      [secondNewUUID]
     );
   });
 
