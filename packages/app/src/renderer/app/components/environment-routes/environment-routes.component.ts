@@ -79,6 +79,7 @@ import { InputNumberDirective } from 'src/renderer/app/directives/input-number.d
 import { TourStepDirective } from 'src/renderer/app/directives/tour-step.directive';
 import { ValidPathDirective } from 'src/renderer/app/directives/valid-path.directive';
 import { FocusableInputs } from 'src/renderer/app/enums/ui.enum';
+import { buildRouteResponseFilterText } from 'src/renderer/app/libs/build-route-response-filter-text.lib';
 import {
   buildFullPath,
   buildResponseLabel,
@@ -400,7 +401,11 @@ export class EnvironmentRoutesComponent {
           ? responses
           : responses.filter((response, responseIndex) =>
               textFilter(
-                `${routeType === RouteType.CRUD && response.default ? 'CRUD operations' : ''} ${routeType === RouteType.CRUD ? responseIndex : responseIndex + 1} ${response.statusCode} ${response.label}`,
+                buildRouteResponseFilterText(
+                  routeType,
+                  response,
+                  responseIndex
+                ),
                 search
               )
             )
