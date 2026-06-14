@@ -70,6 +70,29 @@ describe('Environment external reload', () => {
     await environmentsLogs.assertCount(1);
   });
 
+  it('should detect a second external edit after UUID change (watcher re-registered with new UUID)', async () => {
+    await utils.waitForAutosave();
+    await utils.waitForFileWatcher();
+    await file.editEnvironment('./tmp/storage/ui-1.json', {
+      name: 'env 1 (change1-post-uuid)'
+    });
+    await browser.pause(2000);
+    await environments.assertMenuEntryText(
+      1,
+      'env 1 (change1-post-uuid)',
+      'localhost:5005'
+    );
+  });
+
+  it('should assert settings still hold the new UUID after the second edit', async () => {
+    await utils.waitForAutosave();
+    await file.verifyObjectPropertyInFile(
+      './tmp/storage/settings.json',
+      ['environments.0.uuid'],
+      [newUUID]
+    );
+  });
+
   it('should open a second environment', async () => {
     await environments.open('ui-2');
   });
