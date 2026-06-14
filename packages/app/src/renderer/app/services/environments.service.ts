@@ -36,8 +36,10 @@ import {
   RouteResponseDefault,
   RouteSchema,
   RouteType,
+  computeOpenApiReimportDiff,
   deterministicStringify,
-  generateUUID
+  environmentHasRoute,
+  generateUUID,
 } from '@mockoon/commons';
 import {
   BehaviorSubject,
@@ -67,8 +69,6 @@ import { FocusableInputs } from 'src/renderer/app/enums/ui.enum';
 import { CurlCommandBuilder } from 'src/renderer/app/libs/curl-command-builder.lib';
 import {
   HumanizeText,
-  environmentHasRoute,
-  isRouteDuplicates,
   triggerBrowserDownload
 } from 'src/renderer/app/libs/utils.lib';
 import {
@@ -694,58 +694,13 @@ export class EnvironmentsService {
     const converter = new OpenApiConverter();
 
     return from(converter.convertFromOpenAPI(spec)).pipe(
-      map((environment) => {
-        const importedRoutes = environment?.routes ?? [];
-        const routesToAdd = importedRoutes.filter(
-          (route) => !environmentHasRoute(targetEnvironment, route)
-        );
-        let newResponsesCount = 0;
-
-        const responsesToAdd = importedRoutes
-          .filter((route) => environmentHasRoute(targetEnvironment, route))
-          .flatMap((importedRoute) => {
-            const existingRoute = targetEnvironment.routes.find((envRoute) =>
-              isRouteDuplicates(envRoute, importedRoute)
-            );
-
-            if (!existingRoute) {
-              return [];
-            }
-
-            const existingStatusCodes = new Set(
-              existingRoute.responses.map((r) => r.statusCode)
-            );
-            const newResponses = importedRoute.responses.filter(
-              (r) => !existingStatusCodes.has(r.statusCode)
-            );
-
-            if (newResponses.length === 0) {
-              return [];
-            }
-
-            newResponsesCount = newResponsesCount + newResponses.length;
-
-            return [
-              {
-                existingRouteUuid: existingRoute.uuid,
-                method: existingRoute.method,
-                endpoint: existingRoute.endpoint,
-                newResponses
-              }
-            ];
-          });
-
-        return {
-          environmentName: targetEnvironment.name,
-          routesToAdd,
-          counts: {
-            newRoutes: routesToAdd.length,
-            newResponses: newResponsesCount,
-            skippedRoutes: importedRoutes.length - routesToAdd.length
-          },
-          responsesToAdd
-        };
-      })
+      map((environment) => ({
+        environmentName: targetEnvironment.name,
+        ...computeOpenApiReimportDiff(
+          targetEnvironment.routes,
+          environment?.routes ?? []
+        )
+      }))
     );
   }
 
