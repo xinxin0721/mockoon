@@ -1,6 +1,10 @@
 import { strictEqual } from 'node:assert';
 import { describe, it } from 'node:test';
-import { express5PathConvert } from '../../src';
+import {
+  buildRouteResponseFilterText,
+  express5PathConvert,
+  RouteType
+} from '../../src';
 
 describe('express5PathConvert', () => {
   it('should name unnamed wildcards', () => {
@@ -159,6 +163,72 @@ describe('express5PathConvert', () => {
     strictEqual(
       express5PathConvert('/api(v2)?/users/:id+/file.:ext?/*'),
       '/api{v2}/users/*id/file{.:ext}/*wildcard0'
+    );
+  });
+});
+
+describe('buildRouteResponseFilterText', () => {
+  it('should build filter text for HTTP response with index+1', () => {
+    strictEqual(
+      buildRouteResponseFilterText(RouteType.HTTP, 0, {
+        default: false,
+        statusCode: 200,
+        label: 'Success'
+      }),
+      ' 1 200 Success'
+    );
+  });
+
+  it('should build filter text for CRUD default response', () => {
+    strictEqual(
+      buildRouteResponseFilterText(RouteType.CRUD, 0, {
+        default: true,
+        statusCode: 200,
+        label: 'Default'
+      }),
+      'CRUD operations 0 200 Default'
+    );
+  });
+
+  it('should build filter text for CRUD non-default response', () => {
+    strictEqual(
+      buildRouteResponseFilterText(RouteType.CRUD, 1, {
+        default: false,
+        statusCode: 201,
+        label: 'Created'
+      }),
+      ' 1 201 Created'
+    );
+  });
+
+  it('should build filter text for WS response with index+1', () => {
+    strictEqual(
+      buildRouteResponseFilterText(RouteType.WS, 2, {
+        default: false,
+        statusCode: 200,
+        label: 'WS response'
+      }),
+      ' 3 200 WS response'
+    );
+  });
+
+  it('should include 404 status code in filter text', () => {
+    const text = buildRouteResponseFilterText(RouteType.HTTP, 0, {
+      default: false,
+      statusCode: 404,
+      label: 'Not Found'
+    });
+    strictEqual(text, ' 1 404 Not Found');
+  });
+
+  it('should preserve label text as-is', () => {
+    strictEqual(
+      buildRouteResponseFilterText(RouteType.HTTP, 4, {
+        default: false,
+        statusCode: 500,
+        label: 'Internal Server Error'
+      }),
+      ' 5 500 Internal Server Error'
     );
   });
 });

@@ -514,3 +514,26 @@ export const pathMatchErrorBuilder = (error: unknown) => {
     message: 'Invalid route path'
   };
 };
+
+/**
+ * Build the searchable filter text for a route response in the dropdown
+ *
+ * @param routeType
+ * @param responseIndex
+ * @param routeResponse
+ * @returns
+ */
+export const buildRouteResponseFilterText = (
+  routeType: RouteType,
+  responseIndex: number,
+  routeResponse: Pick<RouteResponse, 'default' | 'statusCode' | 'label'>
+): string => {
+  const crudDefault =
+    routeType === RouteType.CRUD && routeResponse.default
+      ? 'CRUD operations'
+      : '';
+  const index =
+    routeType === RouteType.CRUD ? responseIndex : responseIndex + 1;
+
+  return `${crudDefault} ${index} ${routeResponse.statusCode} ${routeResponse.label}`;
+};

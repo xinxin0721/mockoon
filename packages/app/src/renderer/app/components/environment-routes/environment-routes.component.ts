@@ -29,6 +29,7 @@ import {
   RulesDisablingResponseModes,
   RulesNotUsingDefaultResponse,
   StreamingMode,
+  buildRouteResponseFilterText,
   express5PathConvert,
   pathMatch,
   pathMatchErrorBuilder,
@@ -400,7 +401,11 @@ export class EnvironmentRoutesComponent {
           ? responses
           : responses.filter((response, responseIndex) =>
               textFilter(
-                `${routeType === RouteType.CRUD && response.default ? 'CRUD operations' : ''} ${routeType === RouteType.CRUD ? responseIndex : responseIndex + 1} ${response.statusCode} ${response.label}`,
+                buildRouteResponseFilterText(
+                  routeType,
+                  responseIndex,
+                  response
+                ),
                 search
               )
             )
