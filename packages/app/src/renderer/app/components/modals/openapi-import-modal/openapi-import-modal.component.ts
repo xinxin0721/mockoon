@@ -178,27 +178,18 @@ export class OpenapiImportModalComponent {
           this.taskInProgress.set(true);
         }),
         switchMap((url) =>
-          this.httpClient.get(url, { responseType: 'text' }).pipe(
-            catchError((error) => {
+          this.loadSpecContent(
+            this.httpClient.get(url, { responseType: 'text' }),
+            (error) => {
               this.importForm.get('url').setErrors({ invalid: true });
               this.loggerService.logMessage(
                 'error',
                 'OPENAPI_IMPORT_URL_ERROR',
-                {
-                  error
-                }
+                { error }
               );
-
-              this.taskInProgress.set(false);
-
-              return EMPTY;
-            })
+            }
           )
         ),
-        tap((text) => {
-          this.importForm.get('content').setValue(text);
-          this.taskInProgress.set(false);
-        }),
         takeUntilDestroyed()
       )
       .subscribe();
@@ -213,19 +204,17 @@ export class OpenapiImportModalComponent {
           const reader = new FileReader();
           reader.readAsText(file);
 
-          return new Observable<string>((observer) => {
-            reader.onload = () => {
-              observer.next(reader.result as string);
-              observer.complete();
-            };
-            reader.onerror = () => {
-              observer.error(reader.error);
-            };
-          });
-        }),
-        tap((text) => {
-          this.importForm.get('content').setValue(text);
-          this.taskInProgress.set(false);
+          return this.loadSpecContent(
+            new Observable<string>((observer) => {
+              reader.onload = () => {
+                observer.next(reader.result as string);
+                observer.complete();
+              };
+              reader.onerror = () => {
+                observer.error(reader.error);
+              };
+            })
+          );
         }),
         takeUntilDestroyed()
       )
@@ -326,24 +315,19 @@ export class OpenapiImportModalComponent {
       .pipe(
         switchMap((filePaths) => {
           if (filePaths) {
-            return from(
-              this.mainApiService.invoke('APP_READ_FILE', filePaths[0])
+            return this.loadSpecContent(
+              from(
+                this.mainApiService.invoke('APP_READ_FILE', filePaths[0])
+              ),
+              (error) => {
+                this.loggerService.logMessage(
+                  'error',
+                  'OPENAPI_IMPORT_READ_ERROR',
+                  { error }
+                );
+              }
             );
           }
-
-          this.taskInProgress.set(false);
-
-          return EMPTY;
-        }),
-        tap((data) => {
-          this.importForm.get('content').setValue(data);
-
-          this.taskInProgress.set(false);
-        }),
-        catchError((error) => {
-          this.loggerService.logMessage('error', 'OPENAPI_IMPORT_READ_ERROR', {
-            error
-          });
 
           this.taskInProgress.set(false);
 
@@ -382,6 +366,24 @@ export class OpenapiImportModalComponent {
 
   private isReimport(modalPayload: OpenApiImportModalPayload | null) {
     return (modalPayload?.mode ?? 'import') === 'reimport';
+  }
+
+  private loadSpecContent(
+    source$: Observable<string>,
+    onError?: (error: unknown) => void
+  ): Observable<string> {
+    return source$.pipe(
+      tap((text) => {
+        this.importForm.get('content').setValue(text);
+        this.taskInProgress.set(false);
+      }),
+      catchError((error) => {
+        this.taskInProgress.set(false);
+        onError?.(error);
+
+        return EMPTY;
+      })
+    );
   }
 
   public close() {
