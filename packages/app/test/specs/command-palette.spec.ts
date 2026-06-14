@@ -26,4 +26,15 @@ describe('Command Palette', () => {
     await settings.assertVisible();
     await modals.close();
   });
+
+  it('should filter out recent commands that do not match any existing command', async () => {
+    // inject a stale command ID that does not correspond to any real command
+    await commandPalette.setRecentCommands(['NON_EXISTENT_COMMAND_ID']);
+    await commandPalette.open();
+    await commandPalette.assertVisible();
+    // the stale recent command should be filtered, so no "Recent" section header
+    await commandPalette.assertRecentHeaderVisible(true);
+    await commandPalette.close();
+    await commandPalette.assertVisible(true);
+  });
 });

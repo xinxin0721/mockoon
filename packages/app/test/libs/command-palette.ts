@@ -14,6 +14,29 @@ class CommandPalette {
     await $('#openCommandPalette').click();
   }
 
+  /**
+   * Close the command palette via its Angular UIService.
+   */
+  public async close() {
+    await browser.execute(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__uiService.closeModal('commandPalette');
+    });
+  }
+
+  /**
+   * Set recent command IDs directly via the Angular SettingsService
+   * (relies on window.__settingsService exposed in non-prod builds).
+   */
+  public async setRecentCommands(commandIds: string[]) {
+    await browser.execute((ids: string[]) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__settingsService.updateSettings({
+        commandPaletteRecentCommands: ids
+      });
+    }, commandIds);
+  }
+
   public async assertVisible(reverse = false) {
     const commandPalette = await this.commandPaletteModal;
 
@@ -37,6 +60,18 @@ class CommandPalette {
     const commandList = await this.commandsList;
     const commands = await commandList.$$('.list-group-item');
     await expect(commands).toHaveLength(expectedLength);
+  }
+
+  public async assertRecentHeaderVisible(reverse = false) {
+    const commandList = await this.commandsList;
+    const recentHeader = await commandList.$('.list-group-header');
+    const exists = await recentHeader.isExisting();
+
+    if (reverse) {
+      await expect(exists).toBe(false);
+    } else {
+      await expect(exists).toBe(true);
+    }
   }
 
   public async executeCommandClick(index: number) {

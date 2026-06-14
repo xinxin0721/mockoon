@@ -35,6 +35,8 @@ import { NgbTypeaheadConfigFactory } from 'src/renderer/app/modules-config/ngb-t
 import { NgbConfigFactory } from 'src/renderer/app/modules-config/ngb.config';
 import { GlobalErrorHandler } from 'src/renderer/app/services/global-error-handler';
 import { MainApiService } from 'src/renderer/app/services/main-api.service';
+import { SettingsService } from 'src/renderer/app/services/settings.service';
+import { UIService } from 'src/renderer/app/services/ui.service';
 import { Config } from 'src/renderer/config';
 import { environment } from 'src/renderer/environments/environment';
 
@@ -117,6 +119,15 @@ const bootstrap = () => {
       }
     ]
   })
+    .then((appRef) => {
+      if (!environment.production) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const w = window as any;
+        w.__ngInjector = appRef.injector;
+        w.__settingsService = appRef.injector.get(SettingsService);
+        w.__uiService = appRef.injector.get(UIService);
+      }
+    })
     // eslint-disable-next-line no-console
     .catch((err) => console.error(err));
 };

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Plans } from '@mockoon/cloud';
-import { Route, RouteType } from '@mockoon/commons';
+import { Callback, DataBucket, Environment, Route, RouteType } from '@mockoon/commons';
 import { Observable, from, map } from 'rxjs';
 import { CharCode } from 'src/renderer/app/enums/charcode.enum';
 import { buildFullPath } from 'src/renderer/app/libs/utils.lib';
@@ -16,6 +16,29 @@ import { UIService } from 'src/renderer/app/services/ui.service';
 import { clearLogsAction } from 'src/renderer/app/stores/actions';
 import { Store } from 'src/renderer/app/stores/store';
 import { Config } from 'src/renderer/config';
+import { EnvironmentDescriptor } from 'src/shared/models/settings.model';
+
+interface CommandBuildContext {
+  hasAtLeastOneEnvironment: boolean;
+  hasMoreThanOneEnvironment: boolean;
+  hasActiveEnvironment: boolean;
+  isActiveEnvironmentEditable: boolean;
+  activeEnvironmentIsLocal: boolean;
+  hasActiveRoute: boolean;
+  activeEnvironment: Environment | undefined;
+  activeEnvironmentUuid: string | undefined;
+  activeRoute: Route | undefined;
+  activeRouteUuid: string | undefined;
+  activeDatabucket: DataBucket | undefined;
+  hasActiveDatabucket: boolean;
+  activeDatabucketUuid: string | undefined;
+  activeCallback: Callback | undefined;
+  hasActiveCallback: boolean;
+  activeCallbackUuid: string | undefined;
+  environmentDescriptors: EnvironmentDescriptor[];
+  isUserConnectedAndPaid: boolean;
+  isSyncConnected: boolean;
+}
 
 @Injectable({ providedIn: 'root' })
 export class CommandPaletteService {
@@ -332,28 +355,86 @@ export class CommandPaletteService {
    * @returns
    */
   private generateCommands(): Commands {
-    const hasAtLeastOneEnvironment = this.store.get('environments').length > 0;
-    const hasMoreThanOneEnvironment = this.store.get('environments').length > 1;
-    const hasActiveEnvironment = !!this.store.getActiveEnvironment();
-    const isActiveEnvironmentEditable =
-      hasActiveEnvironment && this.store.getIsActiveEnvironmentEditable();
-    const activeEnvironmentIsLocal = this.store.getIsActiveEnvLocal();
-    const hasActiveRoute = !!this.store.getActiveRoute();
     const activeEnvironment = this.store.getActiveEnvironment();
-    const activeEnvironmentUuid = activeEnvironment?.uuid;
     const activeRoute = this.store.getActiveRoute();
-    const activeRouteUuid = activeRoute?.uuid;
     const activeDatabucket = this.store.getActiveDatabucket();
-    const hasActiveDatabucket = !!activeDatabucket;
-    const activeDatabucketUuid = activeDatabucket?.uuid;
     const activeCallback = this.store.getActiveCallback();
-    const hasActiveCallback = !!activeCallback;
-    const activeCallbackUuid = activeCallback?.uuid;
-    const environmentDescriptors = this.store.get('settings').environments;
-    const isUserConnectedAndPaid = this.store.get('user')?.plan !== Plans.FREE;
-    const isSyncConnected = this.store.get('sync')?.status;
+    const hasActiveEnvironment = !!activeEnvironment;
+    const hasActiveRoute = !!activeRoute;
 
-    const commonCommands: Commands = [
+    const ctx: CommandBuildContext = {
+      hasAtLeastOneEnvironment: this.store.get('environments').length > 0,
+      hasMoreThanOneEnvironment: this.store.get('environments').length > 1,
+      hasActiveEnvironment,
+      isActiveEnvironmentEditable:
+        hasActiveEnvironment && this.store.getIsActiveEnvironmentEditable(),
+      activeEnvironmentIsLocal: this.store.getIsActiveEnvLocal(),
+      hasActiveRoute,
+      activeEnvironment,
+      activeEnvironmentUuid: activeEnvironment?.uuid,
+      activeRoute,
+      activeRouteUuid: activeRoute?.uuid,
+      activeDatabucket,
+      hasActiveDatabucket: !!activeDatabucket,
+      activeDatabucketUuid: activeDatabucket?.uuid,
+      activeCallback,
+      hasActiveCallback: !!activeCallback,
+      activeCallbackUuid: activeCallback?.uuid,
+      environmentDescriptors: this.store.get('settings').environments,
+      isUserConnectedAndPaid: this.store.get('user')?.plan !== Plans.FREE,
+      isSyncConnected: this.store.get('sync')?.status
+    };
+
+    const commonCommands = this.buildCommonCommands(ctx);
+    const platformCommands = Config.isWeb
+      ? this.buildWebCommands(ctx)
+      : this.buildDesktopCommands(ctx);
+    const selectEnvironmentCommands =
+      this.buildSelectEnvironmentCommands(ctx);
+    const selectRouteCommands = this.buildSelectRouteCommands(ctx);
+    const selectDatabucketCommands =
+      this.buildSelectDatabucketCommands(ctx);
+
+    return [
+      ...commonCommands,
+      ...platformCommands,
+      ...selectEnvironmentCommands,
+      ...selectRouteCommands,
+      ...selectDatabucketCommands
+    ].sort((commandA, commandB) => {
+      if (commandA.label > commandB.label) {
+        return 1;
+      }
+
+      if (commandA.label < commandB.label) {
+        return -1;
+      }
+
+      return 0;
+    });
+  }
+
+  private buildCommonCommands(ctx: CommandBuildContext): Commands {
+    const {
+      hasAtLeastOneEnvironment,
+      hasMoreThanOneEnvironment,
+      hasActiveEnvironment,
+      isActiveEnvironmentEditable,
+      hasActiveRoute,
+      activeEnvironment,
+      activeEnvironmentUuid,
+      activeRoute,
+      activeRouteUuid,
+      activeDatabucket,
+      hasActiveDatabucket,
+      activeDatabucketUuid,
+      hasActiveCallback,
+      activeCallbackUuid,
+      isUserConnectedAndPaid,
+      isSyncConnected
+    } = ctx;
+
+    return [
       {
         id: 'NEW_CLOUD_ENVIRONMENT',
         label: 'Create a New Cloud Environment',
@@ -805,189 +886,206 @@ export class CommandPaletteService {
         enabled: hasActiveEnvironment
       }
     ];
+  }
 
-    // desktop only commands (zoom, local env management, etc.)
-    if (!Config.isWeb) {
-      commonCommands.push(
-        // zoom cannot be controlled in the browser
-        {
-          id: 'VIEW_ZOOM_IN',
-          label: 'Zoom in',
-          shortcut$: this.ctrlOrCmd$(['+']),
-          action: () => {
-            this.mainApiService.send('APP_ZOOM', 'IN');
-          },
-          score: 1,
-          enabled: true
+  private buildDesktopCommands(ctx: CommandBuildContext): Commands {
+    const {
+      hasAtLeastOneEnvironment,
+      hasActiveEnvironment,
+      activeEnvironmentIsLocal,
+      hasActiveRoute,
+      activeEnvironment,
+      activeEnvironmentUuid,
+      activeRouteUuid,
+      environmentDescriptors,
+      isSyncConnected
+    } = ctx;
+
+    return [
+      // zoom cannot be controlled in the browser
+      {
+        id: 'VIEW_ZOOM_IN',
+        label: 'Zoom in',
+        shortcut$: this.ctrlOrCmd$(['+']),
+        action: () => {
+          this.mainApiService.send('APP_ZOOM', 'IN');
         },
-        // zoom cannot be controlled in the browser
-        {
-          id: 'VIEW_ZOOM_OUT',
-          label: 'Zoom out',
-          shortcut$: this.ctrlOrCmd$(['-']),
-          action: () => {
-            this.mainApiService.send('APP_ZOOM', 'OUT');
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: true
+      },
+      // zoom cannot be controlled in the browser
+      {
+        id: 'VIEW_ZOOM_OUT',
+        label: 'Zoom out',
+        shortcut$: this.ctrlOrCmd$(['-']),
+        action: () => {
+          this.mainApiService.send('APP_ZOOM', 'OUT');
         },
-        // zoom cannot be controlled in the browser
-        {
-          id: 'VIEW_ZOOM_RESET',
-          label: 'Reset zoom',
-          shortcut$: this.ctrlOrCmd$(['0']),
-          action: () => {
-            this.mainApiService.send('APP_ZOOM', 'RESET');
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: true
+      },
+      // zoom cannot be controlled in the browser
+      {
+        id: 'VIEW_ZOOM_RESET',
+        label: 'Reset zoom',
+        shortcut$: this.ctrlOrCmd$(['0']),
+        action: () => {
+          this.mainApiService.send('APP_ZOOM', 'RESET');
         },
-        {
-          id: 'RUN_START_ENVIRONMENT_CURRENT',
-          label: 'Start/Stop/Reload Current Environment',
-          shortcut$: this.ctrlOrCmd$(['Shift', 'S']),
-          action: () => {
-            this.environmentsService.toggleEnvironment();
-          },
-          score: 1,
-          enabled: hasActiveEnvironment
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'RUN_START_ENVIRONMENT_CURRENT',
+        label: 'Start/Stop/Reload Current Environment',
+        shortcut$: this.ctrlOrCmd$(['Shift', 'S']),
+        action: () => {
+          this.environmentsService.toggleEnvironment();
         },
-        {
-          id: 'RUN_START_ENVIRONMENT_ALL',
-          label: 'Start/Stop/Reload All Environments',
-          shortcut$: this.ctrlOrCmd$(['Shift', 'A']),
-          action: () => {
-            this.environmentsService.toggleAllEnvironments();
-          },
-          score: 1,
-          enabled: hasAtLeastOneEnvironment
+        score: 1,
+        enabled: hasActiveEnvironment
+      },
+      {
+        id: 'RUN_START_ENVIRONMENT_ALL',
+        label: 'Start/Stop/Reload All Environments',
+        shortcut$: this.ctrlOrCmd$(['Shift', 'A']),
+        action: () => {
+          this.environmentsService.toggleAllEnvironments();
         },
-        {
-          id: 'OPEN_APP_DATA_FOLDER',
-          label: 'Open Application Data Folder',
-          action: () => {
-            this.mainApiService.send('APP_SHOW_FOLDER', 'userData');
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: hasAtLeastOneEnvironment
+      },
+      {
+        id: 'OPEN_APP_DATA_FOLDER',
+        label: 'Open Application Data Folder',
+        action: () => {
+          this.mainApiService.send('APP_SHOW_FOLDER', 'userData');
         },
-        {
-          id: 'OPEN_LOGS_FOLDER',
-          label: 'Open Application Logs Folder',
-          action: () => {
-            this.mainApiService.send('APP_SHOW_FOLDER', 'logs');
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'OPEN_LOGS_FOLDER',
+        label: 'Open Application Logs Folder',
+        action: () => {
+          this.mainApiService.send('APP_SHOW_FOLDER', 'logs');
         },
-        {
-          id: 'NEW_ENVIRONMENT',
-          label: 'Create a New Local Environment',
-          shortcut$: this.ctrlOrCmd$(['N']),
-          action: () => {
-            this.environmentsService
-              .addEnvironment({ setActive: true })
-              .subscribe();
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'NEW_ENVIRONMENT',
+        label: 'Create a New Local Environment',
+        shortcut$: this.ctrlOrCmd$(['N']),
+        action: () => {
+          this.environmentsService
+            .addEnvironment({ setActive: true })
+            .subscribe();
         },
-        {
-          id: 'NEW_ENVIRONMENT_CLIPBOARD',
-          label:
-            "Create a New Local Environment From Clipboard (Mockoon's JSON format)",
-          action: () => {
-            this.environmentsService
-              .newEnvironmentFromClipboard(false)
-              .subscribe();
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'NEW_ENVIRONMENT_CLIPBOARD',
+        label:
+          "Create a New Local Environment From Clipboard (Mockoon's JSON format)",
+        action: () => {
+          this.environmentsService
+            .newEnvironmentFromClipboard(false)
+            .subscribe();
         },
-        {
-          id: 'OPEN_ENVIRONMENT',
-          label: 'Open Local Environment',
-          shortcut$: this.ctrlOrCmd$(['O']),
-          action: () => {
-            this.environmentsService.openEnvironment().subscribe();
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'OPEN_ENVIRONMENT',
+        label: 'Open Local Environment',
+        shortcut$: this.ctrlOrCmd$(['O']),
+        action: () => {
+          this.environmentsService.openEnvironment().subscribe();
         },
-        {
-          id: 'DUPLICATE_ENVIRONMENT',
-          label: 'Duplicate Current Environment to Local',
-          shortcut$: this.ctrlOrCmd$(['D']),
-          action: () => {
-            this.environmentsService.duplicateEnvironment().subscribe();
-          },
-          score: 1,
-          enabled: hasActiveEnvironment
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'DUPLICATE_ENVIRONMENT',
+        label: 'Duplicate Current Environment to Local',
+        shortcut$: this.ctrlOrCmd$(['D']),
+        action: () => {
+          this.environmentsService.duplicateEnvironment().subscribe();
         },
-        {
-          id: 'CLOSE_ENVIRONMENT',
-          label: 'Close Current Environment',
-          shortcut$: this.ctrlOrCmd$(['F4']),
-          action: () => {
-            this.environmentsService.closeEnvironment().subscribe();
-          },
-          score: 1,
-          enabled:
-            hasActiveEnvironment &&
-            environmentDescriptors.find(
-              (descriptor) =>
-                descriptor.uuid === activeEnvironment.uuid &&
-                descriptor.cloud === false
-            ) !== undefined
+        score: 1,
+        enabled: hasActiveEnvironment
+      },
+      {
+        id: 'CLOSE_ENVIRONMENT',
+        label: 'Close Current Environment',
+        shortcut$: this.ctrlOrCmd$(['F4']),
+        action: () => {
+          this.environmentsService.closeEnvironment().subscribe();
         },
-        {
-          id: 'SHOW_ENVIRONMENT_FILE_EXPLORER',
-          label: 'Show Current Environment Data File in Explorer/Finder',
-          action: () => {
-            this.environmentsService.showEnvironmentFileInFolder(
-              activeEnvironmentUuid
-            );
-          },
-          score: 1,
-          enabled: hasActiveEnvironment
+        score: 1,
+        enabled:
+          hasActiveEnvironment &&
+          environmentDescriptors.find(
+            (descriptor) =>
+              descriptor.uuid === activeEnvironment.uuid &&
+              descriptor.cloud === false
+          ) !== undefined
+      },
+      {
+        id: 'SHOW_ENVIRONMENT_FILE_EXPLORER',
+        label: 'Show Current Environment Data File in Explorer/Finder',
+        action: () => {
+          this.environmentsService.showEnvironmentFileInFolder(
+            activeEnvironmentUuid
+          );
         },
-        // toggling disabled in the web app as it is a local setting
-        {
-          id: 'TOGGLE_ROUTE',
-          label: 'Toggle Current Route (Enable/Disable)',
-          action: () => {
-            this.environmentsService.toggleRoute(activeRouteUuid);
-          },
-          score: 1,
-          enabled: hasActiveEnvironment && hasActiveRoute
+        score: 1,
+        enabled: hasActiveEnvironment
+      },
+      // toggling disabled in the web app as it is a local setting
+      {
+        id: 'TOGGLE_ROUTE',
+        label: 'Toggle Current Route (Enable/Disable)',
+        action: () => {
+          this.environmentsService.toggleRoute(activeRouteUuid);
         },
-        {
-          id: 'IMPORT_LOCAL_OPENAPI',
-          label: 'New local environment from OpenAPI/Swagger',
-          action: () => {
-            this.uiService.openModal('openApiImport', {
-              mode: 'import',
-              cloud: false
-            });
-          },
-          score: 1,
-          enabled: true
+        score: 1,
+        enabled: hasActiveEnvironment && hasActiveRoute
+      },
+      {
+        id: 'IMPORT_LOCAL_OPENAPI',
+        label: 'New local environment from OpenAPI/Swagger',
+        action: () => {
+          this.uiService.openModal('openApiImport', {
+            mode: 'import',
+            cloud: false
+          });
         },
-        {
-          id: 'CONVERT_ENVIRONMENT_TO_CLOUD',
-          label: 'Convert Current Local Environment to Cloud',
-          action: () => {
-            this.environmentsService
-              .convertCurrentEnvironmentToCloud()
-              .subscribe();
-          },
-          score: 1,
-          enabled:
-            hasActiveEnvironment && activeEnvironmentIsLocal && isSyncConnected
-        }
-      );
-    } else {
-      commonCommands.push({
+        score: 1,
+        enabled: true
+      },
+      {
+        id: 'CONVERT_ENVIRONMENT_TO_CLOUD',
+        label: 'Convert Current Local Environment to Cloud',
+        action: () => {
+          this.environmentsService
+            .convertCurrentEnvironmentToCloud()
+            .subscribe();
+        },
+        score: 1,
+        enabled:
+          hasActiveEnvironment && activeEnvironmentIsLocal && isSyncConnected
+      }
+    ];
+  }
+
+  private buildWebCommands(ctx: CommandBuildContext): Commands {
+    const { isSyncConnected } = ctx;
+
+    return [
+      {
         id: 'NEW_CLOUD_ENVIRONMENT_CLIPBOARD',
         label:
           "Create a New Cloud Environment From Clipboard (Mockoon's JSON format)",
@@ -998,10 +1096,14 @@ export class CommandPaletteService {
         },
         score: 1,
         enabled: isSyncConnected
-      });
-    }
+      }
+    ];
+  }
 
-    const selectEnvironmentCommands: Commands = this.store
+  private buildSelectEnvironmentCommands(ctx: CommandBuildContext): Commands {
+    const { hasActiveEnvironment } = ctx;
+
+    return this.store
       .get('environments')
       .map((environment) => ({
         id: `SELECT_ENVIRONMENT_${environment.uuid}`,
@@ -1012,8 +1114,12 @@ export class CommandPaletteService {
         score: 1,
         enabled: hasActiveEnvironment
       }));
+  }
 
-    const selectRouteCommands: Commands =
+  private buildSelectRouteCommands(ctx: CommandBuildContext): Commands {
+    const { hasActiveEnvironment } = ctx;
+
+    return (
       this.store
         .get('environments')
         ?.reduce<(Route & { environmentUuid: string })[]>(
@@ -1046,9 +1152,14 @@ export class CommandPaletteService {
           },
           score: 1,
           enabled: hasActiveEnvironment
-        })) || [];
+        })) || []
+    );
+  }
 
-    const selectDatabucketCommands: Commands =
+  private buildSelectDatabucketCommands(ctx: CommandBuildContext): Commands {
+    const { hasActiveEnvironment } = ctx;
+
+    return (
       this.store.getActiveEnvironment()?.data.map((databucket) => ({
         id: `SELECT_DATA_BUCKET_${databucket.uuid}`,
         label: `Select Data Bucket ${databucket.name} (Id: ${databucket.id})`,
@@ -1058,23 +1169,7 @@ export class CommandPaletteService {
         },
         score: 1,
         enabled: hasActiveEnvironment
-      })) || [];
-
-    return [
-      ...commonCommands,
-      ...selectEnvironmentCommands,
-      ...selectRouteCommands,
-      ...selectDatabucketCommands
-    ].sort((commandA, commandB) => {
-      if (commandA.label > commandB.label) {
-        return 1;
-      }
-
-      if (commandA.label < commandB.label) {
-        return -1;
-      }
-
-      return 0;
-    });
+      })) || []
+    );
   }
 }
