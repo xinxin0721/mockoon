@@ -5,14 +5,14 @@ import {
   GetRouteResponseContentType,
   ReorderActionType,
   Route,
-  routesFromFolder
+  routesFromFolder,
+  isRouteDuplicates
 } from '@mockoon/commons';
 import { helpersAutocompletions } from 'src/renderer/app/constants/autocomplete.constant';
 import {
   GetEditorModeFromContentType,
   InsertAtIndex,
-  RemoveAtIndex,
-  isRouteDuplicates
+  RemoveAtIndex
 } from 'src/renderer/app/libs/utils.lib';
 import { StoreType } from 'src/renderer/app/models/store.model';
 

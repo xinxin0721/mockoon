@@ -2,7 +2,7 @@ import { match } from 'path-to-regexp';
 import { ParsedJSONBodyMimeTypes } from '../constants/common.constants';
 import { Environment } from '../models/environment.model';
 import { Folder, FolderChild } from '../models/folder.model';
-import { Header, Route, RouteResponse, RouteType } from '../models/route.model';
+import { Header, Methods, ResponseMode, Route, RouteResponse, RouteType } from '../models/route.model';
 
 /**
  * Deduplicate slashes in a string
@@ -514,3 +514,54 @@ export const pathMatchErrorBuilder = (error: unknown) => {
     message: 'Invalid route path'
   };
 };
+
+/**
+ * Check if two routes are duplicates (same type, endpoint, and method for HTTP).
+ * If routeA is a fallback it's not a duplicate as it "conflicts" on purpose.
+ *
+ * We don't consider this as a conflict:
+ * - HTTP+ CRUD with same endpoint, as it allows some CRUD endpoints override
+ *
+ * @param routeA
+ * @param routeB
+ * @returns
+ */
+export const isRouteDuplicates = (
+  routeA: Route | Pick<Route, 'type' | 'endpoint' | 'method' | 'responseMode'>,
+  routeB: Route | Pick<Route, 'type' | 'endpoint' | 'method' | 'responseMode'>
+): boolean => {
+  // exact same WS
+  const isSameWs =
+    routeB.type === RouteType.WS &&
+    routeA.type === RouteType.WS &&
+    routeB.endpoint === routeA.endpoint;
+  // exact same CRUD
+  const isSameCrud =
+    routeB.type === RouteType.CRUD &&
+    routeA.type === RouteType.CRUD &&
+    routeB.endpoint === routeA.endpoint;
+  // exact same HTTP or method overlap with 'ALL'
+  const isSameHttp =
+    routeB.type === RouteType.HTTP &&
+    routeA.type === RouteType.HTTP &&
+    routeB.endpoint === routeA.endpoint &&
+    (routeB.method === routeA.method || routeA.method === Methods.all);
+
+  return (
+    (isSameWs || isSameCrud || isSameHttp) &&
+    routeA.responseMode !== ResponseMode.FALLBACK
+  );
+};
+
+/**
+ * Check if an environment has a route that is a duplicate of the provided route
+ *
+ * @param environment
+ * @param route
+ * @returns
+ */
+export const environmentHasRoute = (
+  environment: Environment,
+  route: Route | Pick<Route, 'type' | 'endpoint' | 'method' | 'responseMode'>
+): boolean =>
+  environment.routes.some((envRoute) => isRouteDuplicates(envRoute, route));
