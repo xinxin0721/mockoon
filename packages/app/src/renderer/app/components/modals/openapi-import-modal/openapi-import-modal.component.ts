@@ -101,6 +101,11 @@ export class OpenapiImportModalComponent {
           !modalPayload?.environmentUuid ||
           !content?.trim()
         ) {
+          this.store.update(
+            updateOpenApiImportAction({ reimportPlan: null })
+          );
+          this.choiceForm().value.set({});
+
           return of<OpenApiReimportPreviewState>({ status: 'idle' });
         }
 
@@ -137,6 +142,11 @@ export class OpenapiImportModalComponent {
             }),
             startWith({ status: 'loading' } as OpenApiReimportPreviewState),
             catchError((error) => {
+              this.store.update(
+                updateOpenApiImportAction({ reimportPlan: null })
+              );
+              this.choiceForm().value.set({});
+
               return of<OpenApiReimportPreviewState>({
                 status: 'error',
                 error: error?.message || 'Unable to build preview'
