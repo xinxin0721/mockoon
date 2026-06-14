@@ -59,6 +59,59 @@ describe('Admin API: logs', () => {
     strictEqual(logs3.length, 0);
   });
 
+  it('should clamp invalid page values to page 1', async () => {
+    // page=0 should behave as page=1 (all 3 logs, default limit 10)
+    const logsPage0 = await (
+      await fetch(`${url}/mockoon-admin/logs?page=0`)
+    ).json();
+
+    strictEqual(logsPage0.length, 3);
+
+    // page=-1 should behave as page=1
+    const logsPageNeg = await (
+      await fetch(`${url}/mockoon-admin/logs?page=-1`)
+    ).json();
+
+    strictEqual(logsPageNeg.length, 3);
+
+    // page=abc (non-numeric) should behave as page=1
+    const logsPageNaN = await (
+      await fetch(`${url}/mockoon-admin/logs?page=abc`)
+    ).json();
+
+    strictEqual(logsPageNaN.length, 3);
+
+    // page=0 with explicit limit should still return first page
+    const logsPage0Limit2 = await (
+      await fetch(`${url}/mockoon-admin/logs?page=0&limit=2`)
+    ).json();
+
+    strictEqual(logsPage0Limit2.length, 2);
+  });
+
+  it('should clamp invalid limit values to default 10', async () => {
+    // limit=0 should behave as limit=10 (return all 3 logs)
+    const logsLimit0 = await (
+      await fetch(`${url}/mockoon-admin/logs?limit=0`)
+    ).json();
+
+    strictEqual(logsLimit0.length, 3);
+
+    // limit=-5 should behave as limit=10
+    const logsLimitNeg = await (
+      await fetch(`${url}/mockoon-admin/logs?limit=-5`)
+    ).json();
+
+    strictEqual(logsLimitNeg.length, 3);
+
+    // limit=abc (non-numeric) should behave as limit=10
+    const logsLimitNaN = await (
+      await fetch(`${url}/mockoon-admin/logs?limit=abc`)
+    ).json();
+
+    strictEqual(logsLimitNaN.length, 3);
+  });
+
   it('should purge logs and verify length', async () => {
     const purgeRes = await (
       await fetch(`${url}/mockoon-admin/logs`, { method: 'PURGE' })

@@ -295,14 +295,24 @@ export const createAdminEndpoint = (
    * @param res
    */
   const getLogsHandler = (req: Request, res: Response) => {
-    const page =
+    const defaultPage = 1;
+    const defaultLimit = 10;
+    let page =
       typeof req.query['page'] === 'string'
         ? parseInt(req.query['page'], 10)
-        : 1;
-    const limit =
+        : defaultPage;
+    let limit =
       typeof req.query['limit'] === 'string'
         ? parseInt(req.query['limit'], 10)
-        : 10;
+        : defaultLimit;
+
+    if (!Number.isFinite(page) || page < 1) {
+      page = defaultPage;
+    }
+    if (!Number.isFinite(limit) || limit < 1) {
+      limit = defaultLimit;
+    }
+
     const logs = getLogs();
     const start = (page - 1) * limit;
 
